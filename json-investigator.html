@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JSON Investigator</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap');
+
+:root {
+  --bg: #0a0f18; --bg2: #0d1420; --bg3: #111a28; --bg4: #162030;
+  --border: #1a2540; --border2: #243050;
+  --text: #c0ccd8; --text2: #8090a8; --text3: #506070;
+  --green: #00e89a; --green2: #00c080; --green-bg: rgba(0,232,154,0.08);
+  --blue: #38bdf8; --blue-bg: rgba(56,189,248,0.08);
+  --orange: #f59e0b; --orange-bg: rgba(245,158,11,0.08);
+  --red: #f87171; --red-bg: rgba(248,113,113,0.08);
+  --purple: #a78bfa; --purple-bg: rgba(167,139,250,0.08);
+  --cyan: #22d3ee;
+  --radius: 8px;
+}
+
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:var(--bg); color:var(--text); font-family:'Inter',sans-serif; font-size:13px; line-height:1.5; min-height:100vh; }
+
+.mono { font-family:'JetBrains Mono',monospace; }
+
+/* Layout */
+.app { max-width:1200px; margin:0 auto; padding:16px; }
+
+.header { text-align:center; padding:20px 0 16px; border-bottom:1px solid var(--border); margin-bottom:16px; }
+.header h1 { font-family:'JetBrains Mono',monospace; font-size:22px; font-weight:800; background:linear-gradient(135deg,var(--green),var(--blue)); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+.header .sub { color:var(--text3); font-size:11px; margin-top:4px; letter-spacing:2px; text-transform:uppercase; }
+
+/* Toolbar */
+.toolbar { display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap; align-items:center; }
+.btn { padding:7px 14px; border-radius:6px; border:1px solid var(--border); background:var(--bg3); color:var(--text2); cursor:pointer; font-size:12px; font-family:'Inter',sans-serif; font-weight:500; transition:all .15s; display:flex; align-items:center; gap:5px; }
+.btn:hover { border-color:var(--border2); color:var(--text); background:var(--bg4); }
+.btn.primary { background:var(--green); color:#0a1a10; border-color:var(--green); font-weight:700; }
+.btn.primary:hover { background:var(--green2); }
+.btn.active { border-color:var(--green); color:var(--green); background:var(--green-bg); }
+.btn.danger { border-color:var(--red); color:var(--red); }
+.spacer { flex:1; }
+
+/* Input area */
+.input-wrap { position:relative; margin-bottom:12px; }
+.input-wrap textarea { width:100%; min-height:140px; max-height:350px; resize:vertical; background:var(--bg2); color:#b8e8c8; border:1px solid var(--border); border-radius:var(--radius); padding:12px 14px; font-family:'JetBrains Mono',monospace; font-size:12.5px; line-height:1.55; outline:none; }
+.input-wrap textarea:focus { border-color:var(--green); box-shadow:0 0 0 2px rgba(0,232,154,0.1); }
+.input-wrap textarea::placeholder { color:var(--text3); }
+.input-label { position:absolute; top:8px; right:12px; font-size:10px; color:var(--text3); font-family:'JetBrains Mono',monospace; pointer-events:none; }
+
+/* Diff inputs */
+.diff-wrap { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px; }
+.diff-wrap textarea { width:100%; min-height:120px; max-height:250px; resize:vertical; background:var(--bg2); color:#b8e8c8; border:1px solid var(--border); border-radius:var(--radius); padding:10px 12px; font-family:'JetBrains Mono',monospace; font-size:12px; line-height:1.5; outline:none; }
+.diff-wrap textarea:focus { border-color:var(--blue); }
+.diff-label { font-size:11px; color:var(--text2); margin-bottom:4px; font-weight:600; display:flex; align-items:center; gap:5px; }
+
+/* Status bar */
+.status { padding:8px 12px; border-radius:6px; margin-bottom:12px; font-family:'JetBrains Mono',monospace; font-size:12px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.status.ok { background:var(--green-bg); border:1px solid rgba(0,232,154,0.2); color:var(--green); }
+.status.warn { background:var(--orange-bg); border:1px solid rgba(245,158,11,0.2); color:var(--orange); }
+.status.err { background:var(--red-bg); border:1px solid rgba(248,113,113,0.2); color:var(--red); }
+.status .tag { background:rgba(255,255,255,0.06); padding:2px 8px; border-radius:10px; font-size:11px; }
+
+/* Tabs */
+.tabs { display:flex; gap:2px; margin-bottom:14px; flex-wrap:wrap; border-bottom:1px solid var(--border); padding-bottom:0; }
+.tab { padding:8px 14px; cursor:pointer; font-size:12px; font-weight:500; color:var(--text3); border-bottom:2px solid transparent; transition:all .15s; display:flex; align-items:center; gap:5px; }
+.tab:hover { color:var(--text2); }
+.tab.active { color:var(--green); border-bottom-color:var(--green); }
+.tab .badge { background:var(--red); color:#fff; font-size:9px; padding:1px 5px; border-radius:8px; font-weight:700; }
+
+/* Panels */
+.panel { display:none; }
+.panel.active { display:block; }
+
+/* Section */
+.section { background:var(--bg2); border:1px solid var(--border); border-radius:var(--radius); margin-bottom:12px; overflow:hidden; }
+.section-head { padding:10px 14px; border-bottom:1px solid var(--border); font-weight:700; font-size:12px; color:var(--text2); display:flex; align-items:center; gap:8px; letter-spacing:0.5px; text-transform:uppercase; }
+.section-body { padding:14px; }
+
+/* Search bar */
+.search-bar { display:flex; gap:8px; margin-bottom:12px; }
+.search-input { flex:1; background:var(--bg3); border:1px solid var(--border); border-radius:6px; padding:8px 12px; color:var(--text); font-size:12px; font-family:'JetBrains Mono',monospace; outline:none; }
+.search-input:focus { border-color:var(--blue); }
+.search-input::placeholder { color:var(--text3); }
+.search-count { align-self:center; font-size:11px; color:var(--text3); font-family:'JetBrains Mono',monospace; white-space:nowrap; }
+.fuzzy-toggle { padding:6px 10px; border-radius:6px; border:1px solid var(--border); background:var(--bg3); color:var(--text3); cursor:pointer; font-size:11px; font-family:'Inter',sans-serif; font-weight:500; transition:all .15s; white-space:nowrap; }
+.fuzzy-toggle:hover { border-color:var(--border2); color:var(--text2); }
+.fuzzy-toggle.active { border-color:var(--purple); color:var(--purple); background:var(--purple-bg); }
+.match-fuzzy { outline:1px dashed rgba(167,139,250,0.4); outline-offset:-1px; }
+
+/* Tree */
+.tree { font-family:'JetBrains Mono',monospace; font-size:12px; line-height:1.9; white-space:pre-wrap; word-break:break-all; }
+.tree .hl { background:rgba(56,189,248,0.2); border-radius:2px; }
+
+/* Flat table */
+.flat-table { width:100%; border-collapse:collapse; font-family:'JetBrains Mono',monospace; font-size:12px; }
+.flat-table th { text-align:left; padding:8px 10px; border-bottom:2px solid var(--border2); color:var(--green); font-size:11px; font-weight:700; position:sticky; top:0; background:var(--bg2); letter-spacing:0.5px; }
+.flat-table td { padding:5px 10px; border-bottom:1px solid var(--border); vertical-align:top; }
+.flat-table tr:hover { background:rgba(255,255,255,0.02); }
+.flat-table .path { color:var(--blue); cursor:pointer; }
+.flat-table .path:hover { text-decoration:underline; }
+.flat-table .type-str { color:#86efac; }
+.flat-table .type-num { color:var(--blue); }
+.flat-table .type-bool { color:var(--purple); }
+.flat-table .type-null { color:var(--text3); font-style:italic; }
+.flat-table .val { max-width:400px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+/* Stats grid */
+.stats-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:8px; margin-bottom:14px; }
+.stat-box { background:var(--bg3); border:1px solid var(--border); border-radius:6px; padding:10px 12px; text-align:center; }
+.stat-box .num { font-family:'JetBrains Mono',monospace; font-size:20px; font-weight:800; }
+.stat-box .lbl { font-size:10px; color:var(--text3); margin-top:2px; text-transform:uppercase; letter-spacing:0.5px; }
+
+/* Type bar */
+.type-bar { display:flex; align-items:center; gap:10px; margin-bottom:6px; }
+.type-bar .bar-track { flex:1; height:6px; background:var(--bg); border-radius:3px; overflow:hidden; }
+.type-bar .bar-fill { height:100%; border-radius:3px; transition:width .4s ease; }
+.type-bar .bar-label { width:65px; font-size:11px; color:var(--text2); }
+.type-bar .bar-count { width:28px; text-align:right; font-family:'JetBrains Mono',monospace; font-size:12px; font-weight:700; }
+
+/* Anomalies */
+.anomaly { padding:8px 12px; border-radius:6px; margin-bottom:6px; font-size:12px; display:flex; align-items:flex-start; gap:8px; line-height:1.5; }
+.anomaly.warn { background:var(--orange-bg); border:1px solid rgba(245,158,11,0.15); color:var(--orange); }
+.anomaly.error { background:var(--red-bg); border:1px solid rgba(248,113,113,0.15); color:var(--red); }
+.anomaly.info { background:var(--blue-bg); border:1px solid rgba(56,189,248,0.15); color:var(--blue); }
+.anomaly .code { font-family:'JetBrains Mono',monospace; background:rgba(0,0,0,0.2); padding:1px 5px; border-radius:3px; font-size:11px; }
+
+/* Diff */
+.diff-result { font-family:'JetBrains Mono',monospace; font-size:12px; line-height:1.8; }
+.diff-add { background:rgba(0,232,154,0.1); color:var(--green); border-left:3px solid var(--green); padding:1px 8px; margin:1px 0; }
+.diff-rem { background:rgba(248,113,113,0.1); color:var(--red); border-left:3px solid var(--red); padding:1px 8px; margin:1px 0; }
+.diff-same { color:var(--text3); padding:1px 8px 1px 11px; margin:1px 0; }
+.diff-section { color:var(--purple); padding:4px 8px; font-weight:600; }
+
+/* Data table */
+.data-table-wrap { overflow-x:auto; max-height:400px; overflow-y:auto; }
+.data-table { width:100%; border-collapse:collapse; font-family:'JetBrains Mono',monospace; font-size:11.5px; }
+.data-table th { text-align:left; padding:7px 10px; border-bottom:2px solid var(--border2); color:var(--green); font-size:10px; font-weight:700; position:sticky; top:0; background:var(--bg2); white-space:nowrap; }
+.data-table td { padding:4px 10px; border-bottom:1px solid var(--border); white-space:nowrap; max-width:250px; overflow:hidden; text-overflow:ellipsis; }
+.data-table tr:hover { background:rgba(255,255,255,0.02); }
+.data-table tr:nth-child(even) { background:rgba(0,232,154,0.015); }
+
+/* Bookmarks */
+.bookmark-list { display:flex; flex-direction:column; gap:4px; }
+.bookmark-item { display:flex; align-items:center; gap:8px; padding:6px 10px; background:var(--bg3); border:1px solid var(--border); border-radius:6px; font-family:'JetBrains Mono',monospace; font-size:12px; }
+.bookmark-item .bm-path { color:var(--blue); flex:1; }
+.bookmark-item .bm-val { color:var(--text2); max-width:300px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.bookmark-item .bm-del { color:var(--text3); cursor:pointer; font-size:14px; }
+.bookmark-item .bm-del:hover { color:var(--red); }
+
+/* Toast */
+.toast { position:fixed; bottom:20px; right:20px; background:var(--bg4); border:1px solid var(--green); color:var(--green); padding:8px 16px; border-radius:6px; font-size:12px; font-family:'JetBrains Mono',monospace; z-index:1000; opacity:0; transition:opacity .2s; pointer-events:none; }
+.toast.show { opacity:1; }
+
+/* Summary text */
+.summary-text { font-size:13px; line-height:1.7; color:var(--text); }
+.summary-text p { margin-bottom:8px; }
+
+/* Empty state */
+.empty { text-align:center; padding:40px 20px; color:var(--text3); }
+.empty .icon { font-size:32px; margin-bottom:10px; }
+.empty .title { font-size:14px; font-weight:600; margin-bottom:4px; color:var(--text2); }
+
+/* Scrollable sections */
+.scroll-box { max-height:500px; overflow-y:auto; }
+.scroll-box::-webkit-scrollbar { width:6px; }
+.scroll-box::-webkit-scrollbar-track { background:transparent; }
+.scroll-box::-webkit-scrollbar-thumb { background:var(--border2); border-radius:3px; }
+
+/* Mode switch */
+.mode-switch { display:flex; gap:2px; background:var(--bg); border:1px solid var(--border); border-radius:6px; padding:2px; }
+.mode-btn { padding:5px 12px; border-radius:4px; border:none; background:transparent; color:var(--text3); font-size:11px; cursor:pointer; font-weight:500; font-family:'Inter',sans-serif; }
+.mode-btn.active { background:var(--bg4); color:var(--text); }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div class="header">
+    <h1>⟐ JSON Investigator</h1>
+    <div class="sub">Live Data Investigation Tool</div>
+  </div>
+
+  <!-- Mode switch -->
+  <div style="display:flex;justify-content:center;margin-bottom:14px;">
+    <div class="mode-switch">
+      <button class="mode-btn active" onclick="setMode('analyze')" id="mode-analyze">Analyze</button>
+      <button class="mode-btn" onclick="setMode('diff')" id="mode-diff">Compare / Diff</button>
+    </div>
+  </div>
+
+  <!-- ANALYZE MODE -->
+  <div id="analyze-mode">
+    <div class="input-wrap">
+      <textarea id="jsonInput" placeholder="Paste your JSON here — broken JSON will be auto-repaired..." spellcheck="false"></textarea>
+      <div class="input-label">input.json</div>
+    </div>
+    <div class="toolbar">
+      <button class="btn primary" onclick="analyze()">▶ Analyze</button>
+      <button class="btn" onclick="loadSample()">Sample</button>
+      <button class="btn" onclick="clearAll()">Clear</button>
+      <span class="spacer"></span>
+      <button class="btn" onclick="exportReport()" id="exportBtn" style="display:none">📋 Export Report</button>
+    </div>
+  </div>
+
+  <!-- DIFF MODE -->
+  <div id="diff-mode" style="display:none">
+    <div class="diff-wrap">
+      <div>
+        <div class="diff-label">🅰 Expected / Before</div>
+        <textarea id="diffA" placeholder="Paste first JSON..." spellcheck="false"></textarea>
+      </div>
+      <div>
+        <div class="diff-label">🅱 Actual / After</div>
+        <textarea id="diffB" placeholder="Paste second JSON..." spellcheck="false"></textarea>
+      </div>
+    </div>
+    <div class="toolbar">
+      <button class="btn primary" onclick="runDiff()">⟷ Compare</button>
+      <button class="btn" onclick="swapDiff()">↔ Swap</button>
+      <button class="btn" onclick="clearDiff()">Clear</button>
+    </div>
+  </div>
+
+  <!-- Status -->
+  <div id="status" style="display:none"></div>
+
+  <!-- Repair info -->
+  <div id="repairInfo" style="display:none"></div>
+
+  <!-- Results -->
+  <div id="results" style="display:none">
+    <div class="tabs" id="tabBar"></div>
+    <div id="panelContainer"></div>
+  </div>
+
+  <!-- Diff results -->
+  <div id="diffResults" style="display:none"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ═══ STATE ═══
+let parsed = null, formatted = "", fixes = [], bookmarks = [], currentTab = "tree";
+
+// ═══ TOAST ═══
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), 1800);
+}
+
+function copyText(text) {
+  navigator.clipboard?.writeText(text).then(() => toast("Copied!"));
+}
+
+// ═══ MODE SWITCH ═══
+function setMode(m) {
+  document.getElementById("analyze-mode").style.display = m === "analyze" ? "" : "none";
+  document.getElementById("diff-mode").style.display = m === "diff" ? "" : "none";
+  document.getElementById("mode-analyze").className = "mode-btn" + (m === "analyze" ? " active" : "");
+  document.getElementById("mode-diff").className = "mode-btn" + (m === "diff" ? " active" : "");
+  if (m === "diff") { document.getElementById("results").style.display = "none"; document.getElementById("status").style.display = "none"; document.getElementById("repairInfo").style.display = "none"; }
+  else { document.getElementById("diffResults").style.display = "none"; }
+}
+
+// ═══ JSON REPAIR ═══
+function repairJSON(input) {
+  const fixes = []; let s = input;
+  if (s.charCodeAt(0)===0xFEFF){s=s.slice(1);fixes.push("Removed BOM")}
+  if(/[\x00-\x08\x0B\x0C\x0E-\x1F]/.test(s)){s=s.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,"");fixes.push("Removed control chars")}
+  const bc=s;s=s.replace(/\/\/[^\n]*/g,"");s=s.replace(/\/\*[\s\S]*?\*\//g,"");if(s!==bc)fixes.push("Removed comments");
+  let sq=false;{let o="",i2=false,sc=null;for(let i=0;i<s.length;i++){const c=s[i],p=s[i-1];if(i2){if(c===sc&&p!=="\\"){o+='"';i2=false}else if(sc==="'"&&c==='"'&&p!=="\\"){o+='\\"'}else{o+=c}}else{if(c==="'"){o+='"';i2=true;sc="'";sq=true}else if(c==='"'){o+='"';i2=true;sc='"'}else{o+=c}}}s=o;}if(sq)fixes.push("Fixed single quotes");
+  const bu=s;s=s.replace(/([{,]\s*)([a-zA-Z_$][a-zA-Z0-9_$]*)\s*:/g,'$1"$2":');if(s!==bu)fixes.push("Quoted unquoted keys");
+  const bt=s;s=s.replace(/,\s*([}\]])/g,"$1");if(s!==bt)fixes.push("Removed trailing commas");
+  const bm=s;s=s.replace(/\}(\s*)\{/g,"},$1{");s=s.replace(/\](\s*)\[/g,"],$1[");s=s.replace(/(true|false|null|\d+\.?\d*)(\s+)(["{\[])/g,"$1,$2$3");if(s!==bm)fixes.push("Added missing commas");
+  const bj=s;s=s.replace(/:\s*undefined\b/g,": null");s=s.replace(/:\s*NaN\b/g,": null");s=s.replace(/:\s*-?Infinity\b/g,": null");if(s!==bj)fixes.push("Replaced undefined/NaN/Infinity→null");
+  {let o="",ins=false;for(let i=0;i<s.length;i++){const c=s[i],p=s[i-1];if(c==='"'&&p!=="\\")ins=!ins;if(ins&&(c==="\n"||c==="\r")){o+=c==="\n"?"\\n":"\\r"}else{o+=c}}if(o!==s)fixes.push("Escaped newlines in strings");s=o;}
+  try{return{parsed:JSON.parse(s),repaired:s,fixes,ok:true}}catch(_){}
+  let t=s.trimEnd().replace(/[,:]\s*$/,"");let ins=false;for(let i=0;i<t.length;i++)if(t[i]==='"'&&(i===0||t[i-1]!=="\\"))ins=!ins;
+  if(ins){t+='"';fixes.push("Closed unclosed string")}t=t.replace(/,\s*$/g,"");
+  let ob=0,oB=0,i3=false;for(let i=0;i<t.length;i++){const c=t[i],p=t[i-1];if(c==='"'&&p!=="\\")i3=!i3;if(!i3){if(c==="{")ob++;if(c==="}")ob--;if(c==="[")oB++;if(c==="]")oB--;}}
+  let cl="",op="";if(oB>0)cl+="]".repeat(oB);if(ob>0)cl+="}".repeat(ob);if(oB<0)op="[".repeat(-oB);if(ob<0)op="{".repeat(-ob)+op;
+  if(cl)fixes.push("Auto-closed "+cl.length+" bracket(s)");if(op)fixes.push("Added "+op.length+" opening bracket(s)");
+  t=op+t+cl;
+  try{return{parsed:JSON.parse(t),repaired:t,fixes,ok:true}}catch(_){}
+  const cands=[];for(let i=0;i<s.length;i++){if(s[i]==="{"||s[i]==="["){let d=0,ins2=false,e=-1;for(let j=i;j<s.length;j++){const c=s[j],p=s[j-1];if(c==='"'&&p!=="\\")ins2=!ins2;if(!ins2){if(c==="{"||c==="[")d++;if(c==="}"||c==="]")d--;if(d===0){e=j;break;}}}if(e>i){try{cands.push({p:JSON.parse(s.substring(i,e+1)),l:e-i+1})}catch(_){}}}}
+  if(cands.length){cands.sort((a,b)=>b.l-a.l);return{parsed:cands[0].p,repaired:JSON.stringify(cands[0].p,null,2),fixes:[...fixes,"Extracted largest valid fragment ("+cands[0].l+" chars)"],ok:true,partial:true}}
+  return{parsed:null,repaired:null,fixes,ok:false,error:"Could not parse or repair"};
+}
+
+// ═══ HELPERS ═══
+function getType(v){if(v===null)return"null";if(Array.isArray(v))return"array";return typeof v}
+function countKeys(o){let c=0;(function w(v){if(v&&typeof v==="object"&&!Array.isArray(v))for(const k of Object.keys(v)){c++;w(v[k])}else if(Array.isArray(v))v.forEach(w)})(o);return c}
+function maxDepth(v,d=0){if(v&&typeof v==="object"&&!Array.isArray(v)){const ds=Object.values(v).map(x=>maxDepth(x,d+1));return ds.length?Math.max(...ds):d+1}if(Array.isArray(v)){const ds=v.map(x=>maxDepth(x,d+1));return ds.length?Math.max(...ds):d+1}return d}
+function countByType(v){const c={string:0,number:0,boolean:0,null:0,object:0,array:0};(function w(x){const t=getType(x);if(t==="object"){c.object++;Object.values(x).forEach(w)}else if(t==="array"){c.array++;x.forEach(w)}else c[t]++})(v);return c}
+
+// Flatten
+function flatten(val,prefix=""){
+  const rows=[];
+  (function walk(v,p){
+    const t=getType(v);
+    if(t==="object"){Object.entries(v).forEach(([k,c])=>walk(c,p?p+"."+k:k))}
+    else if(t==="array"){v.forEach((item,i)=>walk(item,p+"["+i+"]"))}
+    else{rows.push({path:p,type:t,value:v})}
+  })(val,prefix);
+  return rows;
+}
+
+// Build tree
+function buildTree(val,key="root",isLast=true,prefix=""){
+  const type=getType(val),conn=isLast?"└─ ":"├─ ",cp=prefix+(isLast?"   ":"│  ");let lines=[];
+  const icons={string:"📝",number:"🔢",boolean:"✅",null:"⬜",object:"📦",array:"📋"};
+  const kl=key==="root"?"📦 root":"🔑 "+key;
+  if(type==="object"){const e=Object.entries(val);lines.push(prefix+(key==="root"?"":conn)+kl+" ➜ 📦 object {"+e.length+"}");e.forEach(([k,v],i)=>lines.push(...buildTree(v,k,i===e.length-1,key==="root"?"":cp)))}
+  else if(type==="array"){lines.push(prefix+conn+kl+" ➜ 📋 array ["+val.length+"]");if(val.length>0&&val[0]&&typeof val[0]==="object"&&!Array.isArray(val[0])){const e=Object.entries(val[0]);lines.push(cp+"└─ 📦 sample item");const ip=cp+"   ";e.forEach(([k,v],i)=>{const t=getType(v);lines.push(ip+(i===e.length-1?"└─ ":"├─ ")+"🔑 "+k+" ➜ "+(icons[t]||"❓")+" "+t)})}}
+  else{const em=type==="boolean"?(val?"✅":"❌"):(icons[type]||"❓");lines.push(prefix+conn+kl+" ➜ "+em+" "+type+(type!=="null"?" = "+JSON.stringify(val):""))}
+  return lines;
+}
+
+// Find arrays of objects
+function findAoO(val,path=""){
+  const r=[];
+  if(Array.isArray(val)&&val.length>0&&val.every(i=>i&&typeof i==="object"&&!Array.isArray(i)))r.push({path:path||"root",data:val});
+  if(val&&typeof val==="object"&&!Array.isArray(val))for(const[k,v]of Object.entries(val))r.push(...findAoO(v,path?path+"."+k:k));
+  if(Array.isArray(val))val.forEach((it,i)=>{if(it&&typeof it==="object")r.push(...findAoO(it,path+"["+i+"]"))});
+  return r;
+}
+
+// Anomaly detection
+function detectAnomalies(val){
+  const issues=[];
+  const nullPaths=[];
+  (function walkNull(v,p){
+    if(v===null)nullPaths.push(p);
+    else if(v&&typeof v==="object"&&!Array.isArray(v))Object.entries(v).forEach(([k,c])=>walkNull(c,p?p+"."+k:k));
+    else if(Array.isArray(v))v.forEach((it,i)=>walkNull(it,p+"["+i+"]"));
+  })(val,"");
+  if(nullPaths.length>0)issues.push({type:"warn",msg:"Found "+nullPaths.length+" null value(s)",detail:nullPaths.length<=10?nullPaths.join(", "):"First 10: "+nullPaths.slice(0,10).join(", ")+" ..."});
+
+  // Empty strings
+  const emptyStr=[];
+  (function walkE(v,p){
+    if(typeof v==="string"&&v.trim()==="")emptyStr.push(p);
+    else if(v&&typeof v==="object"&&!Array.isArray(v))Object.entries(v).forEach(([k,c])=>walkE(c,p?p+"."+k:k));
+    else if(Array.isArray(v))v.forEach((it,i)=>walkE(it,p+"["+i+"]"));
+  })(val,"");
+  if(emptyStr.length>0)issues.push({type:"warn",msg:"Found "+emptyStr.length+" empty string(s)",detail:emptyStr.length<=10?emptyStr.join(", "):"First 10: "+emptyStr.slice(0,10).join(", ")+" ..."});
+
+  // Empty arrays
+  const emptyArr=[];
+  (function walkA(v,p){
+    if(Array.isArray(v)&&v.length===0)emptyArr.push(p);
+    else if(v&&typeof v==="object"&&!Array.isArray(v))Object.entries(v).forEach(([k,c])=>walkA(c,p?p+"."+k:k));
+    else if(Array.isArray(v))v.forEach((it,i)=>walkA(it,p+"["+i+"]"));
+  })(val,"");
+  if(emptyArr.length>0)issues.push({type:"info",msg:"Found "+emptyArr.length+" empty array(s)",detail:emptyArr.join(", ")});
+
+  // Field consistency in arrays of objects
+  const aoos=findAoO(val);
+  aoos.forEach(({path,data})=>{
+    const allKeys=new Set();data.forEach(obj=>Object.keys(obj).forEach(k=>allKeys.add(k)));
+    const missing=[];
+    data.forEach((obj,i)=>{
+      const mk=[...allKeys].filter(k=>!(k in obj));
+      if(mk.length>0)missing.push({index:i,keys:mk});
+    });
+    if(missing.length>0){
+      const total=missing.reduce((a,m)=>a+m.keys.length,0);
+      issues.push({type:"error",msg:"Inconsistent fields in array \""+path+"\"",detail:missing.length+" of "+data.length+" items missing fields. Keys not present in all items: "+[...new Set(missing.flatMap(m=>m.keys))].join(", ")});
+    }
+
+    // Type consistency
+    const fieldTypes={};
+    data.forEach(obj=>{
+      Object.entries(obj).forEach(([k,v])=>{
+        if(!fieldTypes[k])fieldTypes[k]=new Set();
+        fieldTypes[k].add(getType(v));
+      });
+    });
+    Object.entries(fieldTypes).forEach(([k,types])=>{
+      if(types.size>1){
+        issues.push({type:"error",msg:"Type mismatch in \""+path+"."+k+"\"",detail:"Field has mixed types: "+[...types].join(", ")});
+      }
+    });
+  });
+
+  // Sensitive fields
+  const pats=[{r:/password|passwd|pwd|secret/i,l:"password/secret"},{r:/token|api[_-]?key/i,l:"API key/token"},{r:/credit[_-]?card|ccn/i,l:"credit card"},{r:/ssn|social[_-]?security/i,l:"SSN"},{r:/email/i,l:"email (PII)"},{r:/phone/i,l:"phone (PII)"}];
+  (function walkS(v,p){
+    if(v&&typeof v==="object"&&!Array.isArray(v))for(const[k,c]of Object.entries(v)){const f=p?p+"."+k:k;for(const sp of pats)if(sp.r.test(k))issues.push({type:"warn",msg:"Sensitive field: "+sp.l,detail:"Path: "+f});walkS(c,f)}
+    else if(Array.isArray(v))v.forEach((it,i)=>walkS(it,p+"["+i+"]"));
+  })(val,"");
+
+  return issues;
+}
+
+// ═══ MAIN ANALYZE ═══
+function analyze(){
+  const raw=document.getElementById("jsonInput").value.trim();
+  if(!raw){showStatus("err","Please paste some JSON to analyze.");hideResults();return}
+  let p,f;
+  try{p=JSON.parse(raw);f=[];formatted=JSON.stringify(p,null,2);parsed=p;}catch(_){
+    const rep=repairJSON(raw);
+    if(!rep.ok){showStatus("err","❌ "+rep.error);hideResults();return}
+    p=rep.parsed;f=rep.fixes;formatted=JSON.stringify(p,null,2);parsed=p;
+  }
+  fixes=f;
+  const keys=countKeys(p),depth=maxDepth(p),types=countByType(p);
+
+  // Status
+  if(f.length===0)showStatus("ok","✅ Valid JSON — "+keys+" keys · depth "+depth+" · "+formatted.length.toLocaleString()+" chars");
+  else showStatus("warn","🔧 JSON repaired — "+keys+" keys · depth "+depth+" · "+f.length+" fix(es) applied");
+
+  // Repair info
+  if(f.length>0){
+    const el=document.getElementById("repairInfo");
+    el.style.display="";
+    el.innerHTML='<div class="section"><div class="section-head">🔧 AUTO-REPAIR</div><div class="section-body">'+f.map(x=>'<div style="color:var(--orange);font-size:12px;margin-bottom:2px">→ '+esc(x)+'</div>').join("")+'</div></div>';
+  }else document.getElementById("repairInfo").style.display="none";
+
+  document.getElementById("exportBtn").style.display="";
+  bookmarks=[];
+  buildResults(p,types,keys,depth);
+}
+
+function showStatus(type,msg){
+  const el=document.getElementById("status");el.style.display="";el.className="status "+type;el.innerHTML=msg;
+}
+function hideResults(){document.getElementById("results").style.display="none";document.getElementById("repairInfo").style.display="none";document.getElementById("exportBtn").style.display="none";}
+
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}
+
+// ═══ BUILD RESULTS ═══
+function buildResults(p,types,keys,depth){
+  const anomalies=detectAnomalies(p);
+  const flatRows=flatten(p);
+  const tables=findAoO(p);
+  const treeLines=buildTree(p);
+  const totalVals=Object.values(types).reduce((a,b)=>a+b,0);
+
+  // Tabs
+  const tabDefs=[
+    {id:"tree",label:"Structure",icon:"🌳"},
+    {id:"flat",label:"Flatten & Search",icon:"🔍"},
+    {id:"formatted",label:"Formatted",icon:"📋"},
+    {id:"stats",label:"Statistics",icon:"📊"},
+    {id:"anomalies",label:"Anomalies",icon:"⚠️",badge:anomalies.length},
+  ];
+  if(tables.length>0)tabDefs.push({id:"tables",label:"Tables",icon:"📊"});
+  tabDefs.push({id:"bookmarks",label:"Bookmarks",icon:"📌"});
+
+  const tabBar=document.getElementById("tabBar");
+  tabBar.innerHTML=tabDefs.map(t=>'<div class="tab'+(t.id===currentTab?" active":"")+'" onclick="switchTab(\''+t.id+'\')" id="tab-'+t.id+'">'+t.icon+" "+t.label+(t.badge?(' <span class="badge">'+t.badge+"</span>"):"")+"</div>").join("");
+
+  const container=document.getElementById("panelContainer");
+  container.innerHTML="";
+
+  // ── TREE ──
+  const treePanel=makePanel("tree");
+  treePanel.innerHTML='<div class="section"><div class="section-head">🌳 STRUCTURE MAP</div><div class="section-body"><div class="scroll-box"><div class="tree mono" id="treeContent">'+esc(treeLines.join("\n"))+'</div></div></div></div>';
+  container.appendChild(treePanel);
+
+  // ── FLATTEN & SEARCH ──
+  const flatPanel=makePanel("flat");
+  let flatHTML='<div class="search-bar"><input class="search-input mono" id="flatSearch" placeholder="Search keys, values, or paths..." oninput="filterFlat()"><button class="fuzzy-toggle" id="fuzzyToggle" onclick="toggleFuzzy()">Smart Search</button><div class="search-count" id="flatCount">'+flatRows.length+' fields</div></div>';
+  flatHTML+='<div class="section"><div class="section-body" style="padding:0"><div class="scroll-box" style="max-height:500px"><table class="flat-table"><thead><tr><th style="width:40%">PATH</th><th style="width:15%">TYPE</th><th>VALUE</th><th style="width:60px">PIN</th></tr></thead><tbody id="flatBody">';
+  flatRows.forEach((r,i)=>{
+    const tc="type-"+(r.type==="string"?"str":r.type==="number"?"num":r.type==="boolean"?"bool":"null");
+    flatHTML+='<tr class="flat-row" data-path="'+esc(r.path)+'" data-type="'+r.type+'" data-val="'+esc(String(r.value))+'"><td class="path mono" onclick="copyText(\''+esc(r.path.replace(/'/g,"\\'"))+'\')" title="Click to copy path">'+esc(r.path)+'</td><td class="'+tc+'">'+r.type+'</td><td class="val '+tc+'" title="'+esc(String(r.value))+'">'+esc(String(r.value))+'</td><td style="text-align:center"><span style="cursor:pointer;font-size:14px" onclick="toggleBookmark(\''+esc(r.path.replace(/'/g,"\\'"))+'\',\''+esc(String(r.value).replace(/'/g,"\\'").substring(0,100))+'\')">📌</span></td></tr>';
+  });
+  flatHTML+='</tbody></table></div></div></div>';
+  flatPanel.innerHTML=flatHTML;
+  container.appendChild(flatPanel);
+
+  // ── FORMATTED ──
+  const fmtPanel=makePanel("formatted");
+  fmtPanel.innerHTML='<div class="toolbar" style="margin-bottom:8px"><button class="btn" onclick="copyText(formatted)">📋 Copy Clean JSON</button></div><div class="section"><div class="section-body"><div class="scroll-box"><pre class="mono" style="font-size:12px;line-height:1.6;color:#a0d8b0;white-space:pre-wrap;margin:0">'+esc(formatted)+'</pre></div></div></div>';
+  container.appendChild(fmtPanel);
+
+  // ── STATS ──
+  const statsPanel=makePanel("stats");
+  const colors={string:"var(--green)",number:"var(--blue)",boolean:"var(--purple)",null:"var(--text3)",object:"var(--orange)",array:"var(--red)"};
+  let statsHTML='<div class="stats-grid">';
+  statsHTML+='<div class="stat-box"><div class="num" style="color:var(--green)">'+keys+'</div><div class="lbl">Total Keys</div></div>';
+  statsHTML+='<div class="stat-box"><div class="num" style="color:var(--blue)">'+depth+'</div><div class="lbl">Max Depth</div></div>';
+  statsHTML+='<div class="stat-box"><div class="num" style="color:var(--orange)">'+types.object+'</div><div class="lbl">Objects</div></div>';
+  statsHTML+='<div class="stat-box"><div class="num" style="color:var(--red)">'+types.array+'</div><div class="lbl">Arrays</div></div>';
+  statsHTML+='<div class="stat-box"><div class="num" style="color:var(--purple)">'+formatted.length+'</div><div class="lbl">Chars</div></div>';
+  statsHTML+='</div>';
+  statsHTML+='<div class="section"><div class="section-head">📊 TYPE BREAKDOWN</div><div class="section-body">';
+  ["string","number","boolean","null","object","array"].forEach(t=>{
+    const pct=totalVals>0?((types[t]/totalVals)*100):0;
+    statsHTML+='<div class="type-bar"><div class="bar-label">'+t+'</div><div class="bar-track"><div class="bar-fill" style="width:'+pct+'%;background:'+colors[t]+'"></div></div><div class="bar-count" style="color:'+colors[t]+'">'+types[t]+'</div></div>';
+  });
+  statsHTML+='</div></div>';
+  statsPanel.innerHTML=statsHTML;
+  container.appendChild(statsPanel);
+
+  // ── ANOMALIES ──
+  const anomPanel=makePanel("anomalies");
+  if(anomalies.length===0){
+    anomPanel.innerHTML='<div class="empty"><div class="icon">✅</div><div class="title">No anomalies detected</div><div>Data looks clean and consistent.</div></div>';
+  }else{
+    anomPanel.innerHTML='<div style="margin-bottom:8px;font-size:12px;color:var(--text2)">Found '+anomalies.length+' issue(s):</div>'+anomalies.map(a=>'<div class="anomaly '+a.type+'"><span style="flex-shrink:0">'+(a.type==="error"?"🔴":a.type==="warn"?"🟡":"🔵")+'</span><div><strong>'+esc(a.msg)+'</strong>'+(a.detail?'<div style="margin-top:3px;font-size:11px;opacity:0.85" class="mono">'+esc(a.detail)+'</div>':'')+'</div></div>').join("");
+  }
+  container.appendChild(anomPanel);
+
+  // ── TABLES ──
+  if(tables.length>0){
+    const tblPanel=makePanel("tables");
+    let tblHTML="";
+    tables.forEach(({path,data})=>{
+      const cols=[...new Set(data.flatMap(Object.keys))];
+      tblHTML+='<div class="section"><div class="section-head">📊 '+esc(path)+' ('+data.length+' rows × '+cols.length+' cols)</div><div class="section-body" style="padding:0"><div class="data-table-wrap"><table class="data-table"><thead><tr><th>#</th>'+cols.map(c=>'<th>'+esc(c)+'</th>').join("")+'</tr></thead><tbody>';
+      data.forEach((row,ri)=>{
+        tblHTML+='<tr><td style="color:var(--text3)">'+(ri+1)+'</td>';
+        cols.forEach(c=>{
+          const v=row[c];
+          if(v===null)tblHTML+='<td style="color:var(--text3);font-style:italic">null</td>';
+          else if(v===true)tblHTML+='<td style="color:var(--green)">true</td>';
+          else if(v===false)tblHTML+='<td style="color:var(--red)">false</td>';
+          else if(typeof v==="object")tblHTML+='<td style="color:var(--text3)">'+esc(JSON.stringify(v))+'</td>';
+          else tblHTML+='<td>'+esc(String(v))+'</td>';
+        });
+        tblHTML+='</tr>';
+      });
+      tblHTML+='</tbody></table></div></div></div>';
+    });
+    tblPanel.innerHTML=tblHTML;
+    container.appendChild(tblPanel);
+  }
+
+  // ── BOOKMARKS ──
+  const bmPanel=makePanel("bookmarks");
+  bmPanel.innerHTML='<div id="bookmarkContent"><div class="empty"><div class="icon">📌</div><div class="title">No bookmarks yet</div><div>Pin fields from the Flatten & Search tab during your investigation.</div></div></div>';
+  container.appendChild(bmPanel);
+
+  document.getElementById("results").style.display="";
+  switchTab(currentTab);
+}
+
+function makePanel(id){const d=document.createElement("div");d.className="panel"+(id===currentTab?" active":"");d.id="panel-"+id;return d}
+
+function switchTab(id){
+  currentTab=id;
+  document.querySelectorAll(".tab").forEach(t=>t.classList.remove("active"));
+  document.querySelectorAll(".panel").forEach(p=>p.classList.remove("active"));
+  const tab=document.getElementById("tab-"+id);if(tab)tab.classList.add("active");
+  const panel=document.getElementById("panel-"+id);if(panel)panel.classList.add("active");
+}
+
+// ═══ FLATTEN SEARCH ═══
+let fuzzyMode = false;
+
+function toggleFuzzy(){
+  fuzzyMode = !fuzzyMode;
+  const btn = document.getElementById("fuzzyToggle");
+  btn.className = "fuzzy-toggle" + (fuzzyMode ? " active" : "");
+  filterFlat();
+}
+
+// Damerau-Levenshtein distance (counts transpositions like taem→team as 1)
+function damerauLev(a, b){
+  const m=a.length, n=b.length;
+  if(m===0) return n;
+  if(n===0) return m;
+  const d=Array(m+1).fill(null).map(()=>Array(n+1).fill(0));
+  for(let i=0;i<=m;i++) d[i][0]=i;
+  for(let j=0;j<=n;j++) d[0][j]=j;
+  for(let i=1;i<=m;i++){
+    for(let j=1;j<=n;j++){
+      const cost=a[i-1]===b[j-1]?0:1;
+      d[i][j]=Math.min(d[i-1][j]+1, d[i][j-1]+1, d[i-1][j-1]+cost);
+      // transposition (swap of two adjacent characters)
+      if(i>1 && j>1 && a[i-1]===b[j-2] && a[i-2]===b[j-1]){
+        d[i][j]=Math.min(d[i][j], d[i-2][j-2]+cost);
+      }
+    }
+  }
+  return d[m][n];
+}
+
+// Tokenize text: split on dots, brackets, underscores, colons, dashes, AND camelCase
+function tokenize(text){
+  // First split camelCase: "homeTeam" → "home Team" → "home team"
+  let s = text.replace(/([a-z])([A-Z])/g, "$1 $2");
+  // Split on common separators
+  s = s.replace(/[.\[\]_\-:\/,"{}()=]/g, " ");
+  return s.toLowerCase().split(/\s+/).filter(w => w.length > 0);
+}
+
+// Check if any word in text is fuzzy-close to any query word
+function fuzzyMatch(text, queryWords){
+  const textWords = tokenize(text);
+  for(const qw of queryWords){
+    let found = false;
+    // exact substring in full lowered text
+    if(text.toLowerCase().includes(qw)){found=true}
+    else{
+      for(const tw of textWords){
+        const dist = damerauLev(qw, tw);
+        // short words (2-4 chars): allow distance up to 1
+        if(qw.length<=4 && dist<=1){found=true;break}
+        // medium words (5-7 chars): allow distance up to 2
+        if(qw.length>=5 && qw.length<=7 && dist<=2){found=true;break}
+        // long words (8+ chars): allow distance up to 3
+        if(qw.length>=8 && dist<=3){found=true;break}
+        // one contains the other (partial match)
+        if(tw.length>=3 && qw.length>=3 && (tw.includes(qw)||qw.includes(tw))){found=true;break}
+        // query is a prefix of text word or vice versa (at least 3 chars)
+        if(qw.length>=3 && tw.startsWith(qw)){found=true;break}
+        if(tw.length>=3 && qw.startsWith(tw)){found=true;break}
+      }
+    }
+    if(!found) return false;
+  }
+  return true;
+}
+
+function filterFlat(){
+  const q=document.getElementById("flatSearch").value.trim().toLowerCase();
+  const rows=document.querySelectorAll(".flat-row");
+  let count=0, fuzzyCount=0;
+
+  if(!q){
+    rows.forEach(r=>{r.style.display="";r.classList.remove("match-fuzzy")});
+    document.getElementById("flatCount").textContent=rows.length+" field"+(rows.length!==1?"s":"");
+    return;
+  }
+
+  const queryWords = q.split(/\s+/).filter(Boolean);
+
+  rows.forEach(r=>{
+    const pathOrig=r.dataset.path;
+    const path=pathOrig.toLowerCase();
+    const type=r.dataset.type;
+    const val=r.dataset.val.toLowerCase();
+    const fullTextLower = path+" "+type+" "+val;
+    const fullTextOrig = pathOrig+" "+type+" "+r.dataset.val;
+
+    // Exact / contains match (always on)
+    const exactMatch = queryWords.every(w=>fullTextLower.includes(w));
+
+    // Fuzzy match (only when toggled) — use original case for tokenization
+    let isFuzzy = false;
+    if(!exactMatch && fuzzyMode){
+      isFuzzy = fuzzyMatch(fullTextOrig, queryWords);
+    }
+
+    const show = exactMatch || isFuzzy;
+    r.style.display = show ? "" : "none";
+    r.classList.toggle("match-fuzzy", isFuzzy && !exactMatch);
+    if(show) count++;
+    if(isFuzzy && !exactMatch) fuzzyCount++;
+  });
+
+  let label = count+" field"+(count!==1?"s":"");
+  if(fuzzyCount>0) label += " ("+fuzzyCount+" similar)";
+  document.getElementById("flatCount").textContent=label;
+}
+
+// ═══ BOOKMARKS ═══
+function toggleBookmark(path,val){
+  const idx=bookmarks.findIndex(b=>b.path===path);
+  if(idx>=0){bookmarks.splice(idx,1);toast("Unpinned")}
+  else{bookmarks.push({path,val});toast("📌 Pinned: "+path)}
+  renderBookmarks();
+}
+
+function renderBookmarks(){
+  const el=document.getElementById("bookmarkContent");
+  if(!el)return;
+  if(bookmarks.length===0){el.innerHTML='<div class="empty"><div class="icon">📌</div><div class="title">No bookmarks yet</div><div>Pin fields from the Flatten & Search tab.</div></div>';return}
+  el.innerHTML='<div class="bookmark-list">'+bookmarks.map((b,i)=>'<div class="bookmark-item"><span class="bm-path" onclick="copyText(\''+esc(b.path.replace(/'/g,"\\'"))+'\')">'+esc(b.path)+'</span><span class="bm-val">'+esc(b.val)+'</span><span class="bm-del" onclick="toggleBookmark(\''+esc(b.path.replace(/'/g,"\\'"))+'\',\'\')">&times;</span></div>').join("")+'</div>';
+}
+
+// ═══ DIFF ═══
+function parseSmart(raw, label){
+  if(!raw) return {ok:false, error:label+": empty input"};
+  try{ return {ok:true, parsed:JSON.parse(raw), fixes:[]}; }catch(_){}
+  const r=repairJSON(raw);
+  if(r.ok) return {ok:true, parsed:r.parsed, fixes:r.fixes};
+  return {ok:false, error:label+": could not parse or repair"};
+}
+
+function runDiff(){
+  const rawA=document.getElementById("diffA").value.trim();
+  const rawB=document.getElementById("diffB").value.trim();
+  if(!rawA||!rawB){showStatus("err","Please paste JSON in both fields.");return}
+
+  const resA=parseSmart(rawA,"Left JSON");
+  const resB=parseSmart(rawB,"Right JSON");
+  if(!resA.ok){showStatus("err",resA.error);return}
+  if(!resB.ok){showStatus("err",resB.error);return}
+
+  const a=resA.parsed, b=resB.parsed;
+  const fA=JSON.stringify(a,null,2).split("\n");
+  const fB=JSON.stringify(b,null,2).split("\n");
+
+  // Show repair info if either side was repaired
+  let repairNote="";
+  if(resA.fixes.length>0) repairNote+='<div style="margin-bottom:8px"><span style="color:var(--orange);font-weight:600">Left JSON repaired:</span> <span style="color:var(--text2);font-size:11px">'+resA.fixes.map(esc).join(", ")+'</span></div>';
+  if(resB.fixes.length>0) repairNote+='<div style="margin-bottom:8px"><span style="color:var(--orange);font-weight:600">Right JSON repaired:</span> <span style="color:var(--text2);font-size:11px">'+resB.fixes.map(esc).join(", ")+'</span></div>';
+
+  const diff=lineDiff(fA,fB);
+
+  let added=0,removed=0,same=0;
+  diff.forEach(d=>{if(d[0]==="+")added++;else if(d[0]==="-")removed++;else same++});
+
+  showStatus(added===0&&removed===0?"ok":"warn",
+    (added===0&&removed===0?"JSONs are identical":"⟷ "+(added+removed)+" difference(s) found")+
+    " — <span class='tag'>+"+added+"</span> <span class='tag'>-"+removed+"</span> <span class='tag'>~"+same+" same</span>"
+  );
+
+  const el=document.getElementById("diffResults");
+  el.style.display="";
+  el.innerHTML=(repairNote?'<div class="section"><div class="section-head">🔧 AUTO-REPAIR</div><div class="section-body">'+repairNote+'</div></div>':'')+
+    '<div class="section"><div class="section-head">⟷ DIFF RESULT</div><div class="section-body" style="padding:0"><div class="scroll-box" style="max-height:600px;padding:8px"><div class="diff-result">'+
+    diff.map(([type,line])=>{
+      if(type==="+")return'<div class="diff-add">+ '+esc(line)+'</div>';
+      if(type==="-")return'<div class="diff-rem">- '+esc(line)+'</div>';
+      return'<div class="diff-same">  '+esc(line)+'</div>';
+    }).join("")+
+    '</div></div></div></div>';
+}
+
+function lineDiff(a,b){
+  // LCS to produce a clean diff
+  const n=a.length,m=b.length;
+  // For large inputs use a simplified approach
+  if(n+m>5000){return simpleDiff(a,b)}
+  const dp=Array(n+1).fill(null).map(()=>Array(m+1).fill(0));
+  for(let i=1;i<=n;i++)for(let j=1;j<=m;j++){if(a[i-1]===b[j-1])dp[i][j]=dp[i-1][j-1]+1;else dp[i][j]=Math.max(dp[i-1][j],dp[i][j-1])}
+  const result=[];let i=n,j=m;
+  while(i>0||j>0){
+    if(i>0&&j>0&&a[i-1]===b[j-1]){result.unshift(["=",a[i-1]]);i--;j--}
+    else if(j>0&&(i===0||dp[i][j-1]>=dp[i-1][j])){result.unshift(["+",b[j-1]]);j--}
+    else{result.unshift(["-",a[i-1]]);i--}
+  }
+  return result;
+}
+
+function simpleDiff(a,b){
+  // Fallback: line-by-line comparison for large files
+  const result=[];const maxLen=Math.max(a.length,b.length);
+  for(let i=0;i<maxLen;i++){
+    if(i<a.length&&i<b.length){
+      if(a[i]===b[i])result.push(["=",a[i]]);
+      else{result.push(["-",a[i]]);result.push(["+",b[i]])}
+    }else if(i<a.length)result.push(["-",a[i]]);
+    else result.push(["+",b[i]]);
+  }
+  return result;
+}
+
+function swapDiff(){
+  const a=document.getElementById("diffA").value;
+  document.getElementById("diffA").value=document.getElementById("diffB").value;
+  document.getElementById("diffB").value=a;
+}
+function clearDiff(){document.getElementById("diffA").value="";document.getElementById("diffB").value="";document.getElementById("diffResults").style.display="none";document.getElementById("status").style.display="none";}
+
+// ═══ EXPORT ═══
+function exportReport(){
+  if(!parsed)return;
+  const types=countByType(parsed),keys=countKeys(parsed),depth=maxDepth(parsed);
+  const anomalies=detectAnomalies(parsed);
+  let md="# JSON Investigation Report\n\n";
+  md+="**Generated:** "+new Date().toISOString()+"\n\n";
+  md+="## Statistics\n";
+  md+="- Total keys: "+keys+"\n- Max depth: "+depth+"\n- Size: "+formatted.length+" chars\n";
+  md+="- Strings: "+types.string+", Numbers: "+types.number+", Booleans: "+types.boolean+", Nulls: "+types.null+", Objects: "+types.object+", Arrays: "+types.array+"\n\n";
+  if(fixes.length>0){md+="## Repairs Applied\n";fixes.forEach(f=>md+="- "+f+"\n");md+="\n";}
+  if(anomalies.length>0){md+="## Anomalies ("+anomalies.length+")\n";anomalies.forEach(a=>md+="- **"+a.msg+"**: "+a.detail+"\n");md+="\n";}
+  if(bookmarks.length>0){md+="## Bookmarked Fields\n";bookmarks.forEach(b=>md+="- `"+b.path+"` = "+b.val+"\n");md+="\n";}
+  md+="## Structure\n```\n"+buildTree(parsed).join("\n")+"\n```\n\n";
+  md+="## Formatted JSON\n```json\n"+formatted+"\n```\n";
+
+  const blob=new Blob([md],{type:"text/markdown"});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a");
+  a.href=url;a.download="json-report-"+new Date().toISOString().slice(0,10)+".md";
+  document.body.appendChild(a);a.click();document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  toast("Report exported!");
+}
+
+// ═══ SAMPLE & CLEAR ═══
+function loadSample(){
+  document.getElementById("jsonInput").value=`{
+  "gameId": "sr:match:48294821",
+  "status": "closed",
+  "homeTeam": {"id": "sr:team:3211", "name": "Lakers", "score": 112},
+  "awayTeam": {"id": "sr:team:3426", "name": "Celtics", "score": 108},
+  "events": [
+    {"actionNumber": 1, "clock": "PT12M00.00S", "period": 1, "actionType": "game", "subType": "start", "description": "Game Start", "scoreHome": "0", "scoreAway": "0", "possession": null},
+    {"actionNumber": 245, "clock": "PT05M30.00S", "period": 2, "actionType": "2pt", "subType": "made", "description": "Layup", "scoreHome": "55", "scoreAway": "48", "possession": 1610612747, "playerName": "LeBron James"},
+    {"actionNumber": 246, "clock": "PT05M28.00S", "period": 2, "actionType": "rebound", "subType": null, "description": null, "scoreHome": "55", "scoreAway": "48", "possession": null, "playerName": null},
+    {"actionNumber": 645, "clock": "PT00M05.20S", "period": 4, "actionType": "3pt", "subType": "made", "description": "3PT Shot", "scoreHome": "112", "scoreAway": "105", "possession": 1610612747, "playerName": "Anthony Davis"},
+    {"actionNumber": 646, "clock": "PT00M00.00S", "period": 4, "actionType": "game", "subType": "end", "description": "Game End", "scoreHome": "112", "scoreAway": "108", "possession": 0, "playerName": null}
+  ],
+  "lastUpdated": "2026-03-04T02:57:23Z"
+}`;
+}
+
+function clearAll(){
+  document.getElementById("jsonInput").value="";parsed=null;formatted="";fixes=[];bookmarks=[];
+  document.getElementById("results").style.display="none";
+  document.getElementById("status").style.display="none";
+  document.getElementById("repairInfo").style.display="none";
+  document.getElementById("exportBtn").style.display="none";
+}
+
+// ═══ KEYBOARD ═══
+document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key==="Enter"){e.preventDefault();const mode=document.getElementById("mode-diff").classList.contains("active")?"diff":"analyze";if(mode==="diff")runDiff();else analyze();}});
+</script>
+
+</body>
+</html>
